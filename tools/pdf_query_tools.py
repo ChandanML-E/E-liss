@@ -3,7 +3,6 @@ from langchain.agents import tool
 from langchain_huggingface import HuggingFaceEmbeddings
 from PyPDF2 import PdfReader
 from langchain_community.vectorstores import FAISS
-from langchain_groq import ChatGroq
 
 @tool
 def pdf_query_tool(query: str, pdf_path: str, db_path: str) -> str:
@@ -16,7 +15,6 @@ def pdf_query_tool(query: str, pdf_path: str, db_path: str) -> str:
     Returns:
         str: Resulting answer based on the query.
     """
-    llm = ChatGroq(model="llama3-8b-8192")
     embeddings_model = HuggingFaceEmbeddings(
         model_name="sentence-transformers/all-mpnet-base-v2"
     )
