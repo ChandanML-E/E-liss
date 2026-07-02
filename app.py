@@ -1,5 +1,6 @@
 from langchain_core.messages import HumanMessage, AIMessage
 import os
+import re
 from dotenv import dotenv_values
 import streamlit as st
 from agent import agent
@@ -7,12 +8,15 @@ import warnings
 from typing import List
 import requests
 import json
+import logging
+
+logger = logging.getLogger(__name__)
 
 # Load environment variables
 try:
     ENVs = dotenv_values(".env")  # for dev env
     API_KEY = ENVs["API_KEY"]
-except:
+except (KeyError, TypeError):
     ENVs = st.secrets  # for streamlit deployment
     API_KEY = ENVs["API_KEY"]
 
@@ -50,41 +54,47 @@ for message in store:
     with st.chat_message(message.type, avatar=avatar):
         st.markdown(message.content)
 
-# Function to fetch market data
+# Regex for validating token symbols (alphanumeric, 1-20 chars)
+TOKEN_PATTERN = re.compile(r"^[A-Za-z0-9]{1,20}$")
+
+
+def _validate_token(token: str) -> str:
+    """Validate and sanitize a token symbol."""
+    token = token.strip()
+    if not TOKEN_PATTERN.match(token):
+        raise ValueError("Invalid token symbol.")
+    return token
+
+
+def _api_request(endpoint: str, token: str) -> dict:
+    """Send authenticated GET request to the crypto API."""
+    token = _validate_token(token)
+    url = f"https://api.fakecryptoapi.com/{endpoint}"
+    headers = {"Authorization": f"Bearer {os.getenv('API_KEY')}"}
+    params = {"token": token}
+    try:
+        response = requests.get(url, headers=headers, params=params, timeout=10)
+        if response.status_code == 200:
+            return response.json()
+        return {"error": f"API returned status {response.status_code}."}
+    except requests.RequestException:
+        return {"error": "Failed to reach the API."}
+
+
 def fetch_market_data(token: str):
-    url = f"https://api.fakecryptoapi.com/market_data?token={token}&apikey={os.getenv('API_KEY')}"
-    response = requests.get(url)
-    if response.status_code == 200:
-        return response.json()
-    else:
-        return {"error": "Failed to fetch market data."}
+    return _api_request("market_data", token)
 
-# Function to fetch trading advice
+
 def fetch_trading_advice(token: str):
-    url = f"https://api.fakecryptoapi.com/advice?token={token}&apikey={os.getenv('API_KEY')}"
-    response = requests.get(url)
-    if response.status_code == 200:
-        return response.json()
-    else:
-        return {"error": "Failed to fetch trading advice."}
+    return _api_request("advice", token)
 
-# Function to fetch historical data
+
 def fetch_historical_data(token: str):
-    url = f"https://api.fakecryptoapi.com/historical?token={token}&apikey={os.getenv('API_KEY')}"
-    response = requests.get(url)
-    if response.status_code == 200:
-        return response.json()
-    else:
-        return {"error": "Failed to fetch historical data."}
+    return _api_request("historical", token)
 
-# Function to fetch risk analysis
+
 def fetch_risk_analysis(token: str):
-    url = f"https://api.fakecryptoapi.com/risk?token={token}&apikey={os.getenv('API_KEY')}"
-    response = requests.get(url)
-    if response.status_code == 200:
-        return response.json()
-    else:
-        return {"error": "Failed to fetch risk analysis."}
+    return _api_request("risk", token)
 
 # Define commands
 COMMANDS = {
@@ -146,40 +156,14 @@ if prompt := st.chat_input("What would you like to ask?"):
         try:
             response_content = agent(prompt)
         except Exception as e:
-            response_content = f"Sorry, I couldn't process your query due to an error: {str(e)}"
+            logger.exception("Agent error processing query")
+            response_content = "Sorry, I couldn't process your query due to an internal error. Please try again later."
 
     response = AIMessage(content=response_content)
     store.append(response)
 
     # Display assistant response in chat container
     st.chat_message("assistant", avatar="📈").markdown(response.content)
-
-# Agent definition
-from langchain_groq import ChatGroq
-from langchain.agents import create_react_agent, AgentExecutor
-from tools.react_prompt_template import get_prompt_template
-from tools.pdf_query_tools import pdf_query_tool
-
-# Define the agent
-warnings.filterwarnings("ignore", category=FutureWarning)
-
-LLM = ChatGroq(model="llama3-8b-8192")
-
-def agent(query: str):
-    tools = [pdf_query_tool]
-    prompt_template = get_prompt_template()
-    trading_agent = create_react_agent(
-        LLM,
-        tools,
-        prompt_template
-    )
-
-    agent_executor = AgentExecutor(
-        agent=trading_agent, tools=tools, verbose=False, handle_parsing_errors=True
-    )
-
-    result = agent_executor.invoke({"input": query})
-    return result["output"]
 
 # Add a footer
 st.markdown(
