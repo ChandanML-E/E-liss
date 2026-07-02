@@ -1,15 +1,12 @@
 import warnings
-from langchain_groq import ChatGroq
 from langchain.agents import create_react_agent, AgentExecutor
 from tools.react_prompt_template import get_prompt_template
 from tools.pdf_query_tools import pdf_query_tool
+from utils.llm import get_llm
 
 
 def agent(query: str):
     warnings.filterwarnings("ignore", category=FutureWarning)
-
-    # Initialize the Language Model
-    LLM = ChatGroq(model="llama3-8b-8192")
 
     # Define tools for the agent
     tools = [pdf_query_tool]
@@ -19,7 +16,7 @@ def agent(query: str):
 
     # Create the reactive agent
     trading_agent = create_react_agent(
-        LLM,
+        get_llm(),
         tools,
         prompt_template
     )
